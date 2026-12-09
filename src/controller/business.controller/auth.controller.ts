@@ -12,12 +12,12 @@ import db from "../../db/connection.ts";
 import { eq } from "drizzle-orm";
 import { users } from "../../db/schema.ts";
 import bcrypt from "bcrypt";
-import { AuthRequest } from "../../middleware/auth.ts";
 
 export const registerBusiness = async (req: Request, res: Response) => {
   try {
     const accountDetails: AccountDetails = req.body;
-    const { user } = await createBusinessAcount(accountDetails);
+    const { user, profile, business } =
+      await createBusinessAcount(accountDetails);
     const payload: JwtPayload = {
       id: user.id,
       email: user.email,
@@ -36,6 +36,8 @@ export const registerBusiness = async (req: Request, res: Response) => {
       })
       .json({
         message: "Account created successfully",
+        user: { ...user, ...profile },
+        business,
         accessToken,
       });
   } catch (error) {
@@ -58,8 +60,10 @@ export const login = async (req: Request, res: Response) => {
       });
     }
 
-    const { password, ...safeUser } = user;
-    const verifyPassword = await bcrypt.compare(credential.password, password);
+    const verifyPassword = await bcrypt.compare(
+      credential.password,
+      user.password,
+    );
 
     if (!verifyPassword) {
       return res.status(401).json({
@@ -68,14 +72,15 @@ export const login = async (req: Request, res: Response) => {
     }
 
     const payload: JwtPayload = {
-      id: safeUser.id,
-      email: safeUser.email,
-      status: safeUser.status,
+      id: user.id,
+      email: user.email,
+      status: user.status,
     };
 
     const accessToken = await generateAccessToken(payload);
     const refreshToken = await generateRefreshToken(payload);
 
+    const { password, ...safeUser } = user;
     return res
       .status(200)
       .cookie("refreshToken", refreshToken, {
@@ -84,7 +89,7 @@ export const login = async (req: Request, res: Response) => {
         sameSite: "lax",
       })
       .json({
-        user: safeUser,
+        user: { ...safeUser },
         accessToken,
       });
   } catch (error) {

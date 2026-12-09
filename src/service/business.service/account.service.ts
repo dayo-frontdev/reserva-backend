@@ -1,8 +1,15 @@
 import z from "zod";
 import db from "../../db/connection.ts";
-import { addresses, businesses, profiles, users } from "../../db/schema.ts";
+import {
+  addresses,
+  businesses,
+  businessStatus,
+  profiles,
+  users,
+} from "../../db/schema.ts";
 import { createAccountSchema } from "../../routes/business.route/auth.route.ts";
 import { hashPassword } from "../../utils/password.ts";
+import { id } from "zod/locales";
 
 export type AccountDetails = z.infer<typeof createAccountSchema>;
 
@@ -19,15 +26,22 @@ export const createBusinessAcount = async (accountDetails: AccountDetails) => {
           status: users.status,
         });
 
-      await tx
+      const [profile] = await tx
         .insert(profiles)
         .values({ ...accountDetails.profile, userId: newUser.id })
-        .returning();
+        .returning({
+          firstName: profiles.firstName,
+          lastName: profiles.lastName,
+        });
 
       const [userBusiness] = await tx
         .insert(businesses)
         .values({ ...accountDetails.business, userId: newUser.id })
-        .returning({ id: businesses.id, businessStatus: businesses.status });
+        .returning({
+          id: businesses.id,
+          businessName: businesses.businessName,
+          businessStatus: businesses.status,
+        });
 
       await tx
         .insert(addresses)
@@ -36,6 +50,7 @@ export const createBusinessAcount = async (accountDetails: AccountDetails) => {
 
       return {
         user: newUser,
+        profile,
         business: userBusiness,
       };
     });
